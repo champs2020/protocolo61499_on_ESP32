@@ -58,6 +58,26 @@ The server task is on FreeRTOS core 1. FORTE and Wi-Fi continue to run alongside
 Wi-Fi, FORTE, management monitoring, open62541, network buffers, sessions, subscriptions,
 and monitored items share the ESP32 internal RAM.
 
+## Why ESP32-S3 instead of the original ESP32 DevKit
+
+The initial tests used a classic ESP32 DevKit without PSRAM. Its limited internal heap was
+shared by Wi-Fi, FORTE, open62541, and 4diac/UaExpert activity. The measured heap and
+largest-free-block drops during monitoring made simultaneous use unreliable.
+
+The current target is an ESP32-S3 board with 8 MB of Octal PSRAM. This adds external heap
+capacity for allocations that ESP-IDF can place in PSRAM, reducing pressure on internal
+RAM. The tested ESP-IDF configuration enables PSRAM-backed `malloc`
+(`CONFIG_SPIRAM_USE_MALLOC=y`), prefers internal RAM for allocations up to 16 KB
+(`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384`), and reserves 32 KB of internal heap
+(`CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768`) for allocations that require it.
+
+PSRAM is not equivalent to internal SRAM: it is slower, and some stacks, DMA buffers, or
+allocations explicitly requiring internal memory cannot use it. The S3 therefore
+alleviates the no-PSRAM ESP32 memory constraint, but does not guarantee that every
+combination of 4diac Watch, UaExpert, and OPC UA subscriptions will fit. Keep the
+conservative session/subscription limits and validate simultaneous workloads on the
+actual board.
+
 SNTP keeps the system clock in UTC. The application configures the local POSIX timezone
 as `BRT3` (Paraiba, UTC-03:00, without daylight saving time) for `localtime()` conversions
 and local-time diagnostics. OPC UA timestamps remain UTC; OPC UA clients should display
@@ -135,7 +155,9 @@ or sampled. There is no separate sensor-polling task for this node.
 
 ## Memory configuration
 
-Current staged limits for an ESP32 DevKit without PSRAM:
+These conservative limits were first tuned on an ESP32 DevKit without PSRAM. They remain
+the current baseline for the ESP32-S3 build; increase them only after measuring the
+resulting heap and stack use on the target board.
 
 - OPC UA send buffer: `8192` bytes.
 - OPC UA receive buffer: `8192` bytes.
@@ -326,16 +348,18 @@ No simultaneous-activity guarantee is provided for:
 - FORTE
 - open62541
 
-This is the current branch's main limitation.
+The no-PSRAM measurements show why additional memory was needed. ESP32-S3 with PSRAM
+provides more allocation headroom, but does not remove all memory and fragmentation limits.
 
-### ESP32 DevKit without PSRAM
+### Initial ESP32 DevKit without PSRAM
 
 An ESP32-WROOM/DevKit board with only internal RAM is suitable for sequential testing but
 not reliable simultaneous testing of all clients and monitors.
 
 Recommended improvements:
 
-- Use an ESP32 module with PSRAM.
+- For a classic ESP32 target, use a PSRAM-equipped module; the current target uses an
+  ESP32-S3 with 8 MB Octal PSRAM.
 - Move large network/send buffers to PSRAM if open62541 and ESP-IDF support it.
 - Add static task stacks where measured stack high-water is safe.
 - Reduce 4diac and Wi-Fi task footprints.
