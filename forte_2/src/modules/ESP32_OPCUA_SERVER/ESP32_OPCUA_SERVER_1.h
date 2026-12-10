@@ -69,7 +69,7 @@ public:
        m_started(false) {
    };
 
-  virtual ~FORTE_ESP32_OPCUA_SERVER_1() = default;
+  virtual ~FORTE_ESP32_OPCUA_SERVER_1();
 };
 
 #endif // _ESP32_OPCUA_SERVER_1_H_

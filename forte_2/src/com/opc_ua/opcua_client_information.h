@@ -170,6 +170,7 @@ class CUA_ClientInformation {
          */
         static void callMethodAsyncCallback(UA_Client *paClient, void *paUserdata, UA_UInt32 paRequestId, void *paResponse);
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
         /**
          * Async callback for subscription action
          */
@@ -180,15 +181,18 @@ class CUA_ClientInformation {
          * Callback when the subscription (one for all monitored items) is deleted
          */
         static void deleteSubscriptionCallback(UA_Client *paClient, UA_UInt32 paSubscriptionId, void *paSubscriptionContext);
+#endif
 
         /**
          * Function called when the state of the client changed
          */
-        static void clientStateChangeCallback(UA_Client *paClient, UA_ClientState paClientState);
+        static void clientStateChangeCallback(UA_Client *paClient, UA_SecureChannelState paChannelState, UA_SessionState paSessionState,
+            UA_StatusCode paConnectStatus);
     };
 
   private:
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
     /**
      *  this is the same structure as UA_VariableContext_Handle in localhandler, but couldn't find where to put without copying
      *  since there's always some include issue
@@ -238,6 +242,7 @@ class CUA_ClientInformation {
         UA_UInt32 mSubscriptionId;
         CSinglyLinkedList<UA_MonitoringItemInfo> mMonitoredItems;
     };
+#endif
 
     /**
      * For read, write and call method, this encpasulation is used as a context to know who executed the action
@@ -291,6 +296,7 @@ class CUA_ClientInformation {
      */
     bool initializeCallMethod(CActionInfo& paActionInfo);
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
     /**
      * A subscription needs special care. This function takes care of it
      * @param paActionInfo Subscribe action to be initialized
@@ -317,6 +323,7 @@ class CUA_ClientInformation {
      * @return True if no error occurred, false otherwise
      */
     bool addMonitoringItem(UA_MonitoringItemInfo &paMonitoringInfo, const UA_NodeId &paNodeId);
+#endif
 
     /**
      * Increments the amount of missing async calls to be performed. A subscription keeps always the missing calls at least at
@@ -334,6 +341,7 @@ class CUA_ClientInformation {
      */
     void uninitializeAction(CActionInfo& paActionInfo);
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
     /**
      * Uninitialze a subscription action
      * @param paActionInfo Action to be uninitialized
@@ -345,6 +353,7 @@ class CUA_ClientInformation {
      * @param paDeleteSubscription The subscription must be deleted from the OPC UA stack
      */
     void resetSubscription(bool paDeleteSubscription);
+#endif
 
     /**
      * Copy constructor is private and not defined to avoid its usage
@@ -381,14 +390,15 @@ class CUA_ClientInformation {
      */
     CSyncObject mClientMutex;
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
     /**
      * Information needed for subscription
      */
     UA_subscriptionInfo *mSubscriptionInfo;
+#endif
 
     /**
-     * Amount of missing async calls to be performed. Read, write and method call add one when they are called, and reduced in the callbacks
-     * Subscription increases one when created, and only reduced when no more subscription are present
+     * Amount of asynchronous calls still to be completed
      */
     size_t mMissingAsyncCalls;
 

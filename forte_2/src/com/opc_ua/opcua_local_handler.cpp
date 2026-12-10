@@ -31,6 +31,12 @@
 #include <sockhand.h>
 #endif
 
+#if defined(UA_ARCHITECTURE_FREERTOSLWIP)
+#include <esp_heap_caps.h>
+#include <lwip/ip4_addr.h>
+#include <lwip/netif.h>
+#endif
+
 const char *const COPC_UA_Local_Handler::mEnglishLocaleForNodes = "en-US";
 const char *const COPC_UA_Local_Handler::mDefaultDescriptionForVariableNodes = "Digital port of Function Block";
 
@@ -74,43 +80,56 @@ void COPC_UA_Local_Handler::run() {
   mUaServer = UA_Server_new();
   if(mUaServer) {
     UA_ServerConfig *uaServerConfig = UA_Server_getConfig(mUaServer);
-    UA_ServerConfig_setMinimal(uaServerConfig, gOpcuaServerPort, 0);
+    UA_StatusCode configStatus;
+#if defined(UA_ARCHITECTURE_FREERTOSLWIP)
+    constexpr UA_UInt32 tcpBufferSize = 8192;
+    configStatus = UA_ServerConfig_setMinimalCustomBuffer(uaServerConfig, gOpcuaServerPort, 0, tcpBufferSize, tcpBufferSize);
+#else
+    configStatus = UA_ServerConfig_setMinimal(uaServerConfig, gOpcuaServerPort, 0);
+#endif
 
-    UA_ServerStrings serverStrings;
-    generateServerStrings(gOpcuaServerPort, serverStrings);
-    configureUAServer(serverStrings, *uaServerConfig);
+    if(UA_STATUSCODE_GOOD == configStatus) {
+      UA_ServerStrings serverStrings;
+      generateServerStrings(gOpcuaServerPort, serverStrings);
+      configureUAServer(serverStrings, *uaServerConfig);
 
-    if(initializeNodesets(*mUaServer)) {
+      if(initializeNodesets(*mUaServer)) {
 #ifdef FORTE_COM_OPC_UA_MULTICAST
-      UA_Server_setServerOnNetworkCallback(mUaServer, serverOnNetworkCallback, this);
+        UA_Server_setServerOnNetworkCallback(mUaServer, serverOnNetworkCallback, this);
 #endif //FORTE_COM_OPC_UA_MULTICAST
 
-      UA_StatusCode retVal = UA_Server_run_startup(mUaServer);
-      if(UA_STATUSCODE_GOOD == retVal) {
-        mServerStarted.inc();
-        while(isAlive()) {
-          UA_UInt16 timeToSleepMs;
-          {
-            CCriticalRegion criticalRegion(mServerAccessMutex);
-            timeToSleepMs = UA_Server_run_iterate(mUaServer, false);
-          }
-          if(timeToSleepMs < scmMinimumIterationWaitTime) {
-            timeToSleepMs = scmMinimumIterationWaitTime;
-          }
-
-          mServerNeedsIteration.timedWait(static_cast<TForteUInt64>(timeToSleepMs) * 1E6);
-        }
-        retVal = UA_Server_run_shutdown(mUaServer);
+        UA_StatusCode retVal = UA_Server_run_startup(mUaServer);
         if(UA_STATUSCODE_GOOD == retVal) {
-          DEVLOG_INFO("[OPC UA LOCAL]: Server successfully stopped\n");
+          mServerStarted.inc();
+          while(isAlive()) {
+            UA_UInt16 timeToSleepMs;
+            {
+              CCriticalRegion criticalRegion(mServerAccessMutex);
+              timeToSleepMs = UA_Server_run_iterate(mUaServer, false);
+            }
+            if(timeToSleepMs < scmMinimumIterationWaitTime) {
+              timeToSleepMs = scmMinimumIterationWaitTime;
+            }
+            if(timeToSleepMs > scmMaximumIterationWaitTime) {
+              timeToSleepMs = scmMaximumIterationWaitTime;
+            }
+
+            mServerNeedsIteration.timedWait(static_cast<TForteUInt64>(timeToSleepMs) * 1E6);
+          }
+          retVal = UA_Server_run_shutdown(mUaServer);
+          if(UA_STATUSCODE_GOOD == retVal) {
+            DEVLOG_INFO("[OPC UA LOCAL]: Server successfully stopped\n");
+          } else {
+            DEVLOG_ERROR("[OPC UA LOCAL]: Error stopping up the server. Error: %s\n", UA_StatusCode_name(retVal));
+          }
         } else {
-          DEVLOG_ERROR("[OPC UA LOCAL]: Error stopping up the server. Error: %s\n", UA_StatusCode_name(retVal));
+          DEVLOG_ERROR("[OPC UA LOCAL]: Error starting up the server. Error: %s\n", UA_StatusCode_name(retVal));
         }
       } else {
-        DEVLOG_ERROR("[OPC UA LOCAL]: Error starting up the server. Error: %s\n", UA_StatusCode_name(retVal));
+        DEVLOG_ERROR("[OPC UA LOCAL]: Couldn't initialize Nodesets\n", gOpcuaServerPort);
       }
     } else {
-      DEVLOG_ERROR("[OPC UA LOCAL]: Couldn't initialize Nodesets\n", gOpcuaServerPort);
+      DEVLOG_ERROR("[OPC UA LOCAL]: Could not configure server: %s\n", UA_StatusCode_name(configStatus));
     }
     UA_Server_delete(mUaServer);
     mUaServer = 0;
@@ -142,7 +161,7 @@ void COPC_UA_Local_Handler::generateServerStrings(TForteUInt16 paUAServerPort, U
 #ifdef FORTE_COM_OPC_UA_CUSTOM_HOSTNAME
   forte_snprintf(hostname, scmMaxServerNameLength, "%s-%s", FORTE_COM_OPC_UA_CUSTOM_HOSTNAME, helperBuffer);
 #else
-  if(gethostname(hostname, scmMaxServerNameLength) == 0) {
+  if(UA_gethostname(hostname, scmMaxServerNameLength) == 0) {
     size_t offset = strlen(hostname);
     size_t nameLen = strlen(helperBuffer);
     if(offset + nameLen + 1 > scmMaxServerNameLength) {
@@ -169,8 +188,27 @@ void COPC_UA_Local_Handler::configureUAServer(UA_ServerStrings &paServerStrings,
   paUaServerConfig.discovery.mdns.mdnsServerName = UA_String_fromChars(paServerStrings.mMdnsServerName.getValue());
 #endif //FORTE_COM_OPC_UA_MULTICAST
 
+  UA_String_clear(&paUaServerConfig.customHostname);
+#if defined(UA_ARCHITECTURE_FREERTOSLWIP)
+  char ipv4Address[IP4ADDR_STRLEN_MAX];
+  struct netif *defaultNetif = netif_default;
+  if(defaultNetif && !ip4_addr_isany(netif_ip4_addr(defaultNetif))
+      && ip4addr_ntoa_r(netif_ip4_addr(defaultNetif), ipv4Address, static_cast<int>(sizeof(ipv4Address)))) {
+    UA_String customHost = UA_STRING(ipv4Address);
+    if(UA_STATUSCODE_GOOD != UA_String_copy(&customHost, &paUaServerConfig.customHostname)) {
+      DEVLOG_ERROR("[OPC UA LOCAL]: Could not configure the server IPv4 address\n");
+    } else {
+      DEVLOG_INFO("[OPC UA LOCAL]: Using IPv4 address %s for the server endpoint\n", ipv4Address);
+    }
+  } else {
+    DEVLOG_ERROR("[OPC UA LOCAL]: Could not determine the active IPv4 address for the server endpoint\n");
+  }
+#else
   UA_String customHost = UA_STRING(paServerStrings.mHostname.getValue());
-  UA_ServerConfig_setCustomHostname(&paUaServerConfig, customHost);
+  if(UA_STATUSCODE_GOOD != UA_String_copy(&customHost, &paUaServerConfig.customHostname)) {
+    DEVLOG_ERROR("[OPC UA LOCAL]: Could not configure the server hostname\n");
+  }
+#endif
 
   // delete pre-initialized values
   UA_LocalizedText_deleteMembers(&paUaServerConfig.applicationDescription.applicationName);
@@ -179,8 +217,10 @@ void COPC_UA_Local_Handler::configureUAServer(UA_ServerStrings &paServerStrings,
   paUaServerConfig.applicationDescription.applicationUri = UA_String_fromChars(paServerStrings.mAppURI.getValue());
   paUaServerConfig.applicationDescription.applicationName.locale = UA_STRING_NULL;
   paUaServerConfig.applicationDescription.applicationName.text = UA_String_fromChars(paServerStrings.mHostname.getValue());
+#ifdef UA_ENABLE_SUBSCRIPTIONS
   paUaServerConfig.publishingIntervalLimits.min =
   FORTE_COM_OPC_UA_SERVER_PUB_INTERVAL;
+#endif
 
   for(size_t i = 0; i < paUaServerConfig.endpointsSize; i++) {
     UA_String_deleteMembers(&paUaServerConfig.endpoints[i].server.applicationUri);
@@ -579,6 +619,14 @@ UA_StatusCode COPC_UA_Local_Handler::createVariableNode(const CCreateVariableInf
   UA_VariableAttributes_init(&variableAttributes);
 
   void *paVarValue = UA_new(paCreateVariableInfo.mTypeConvert);
+  if(!paVarValue) {
+    DEVLOG_ERROR("[OPC UA LOCAL]: Could not allocate the initial value for Variable Node %.*s\n",
+      static_cast<int>(paCreateVariableInfo.mBrowseName->name.length),
+      reinterpret_cast<const char*>(paCreateVariableInfo.mBrowseName->name.data));
+    UA_NodeId_deleteMembers(&parentNodeId);
+    UA_NodeId_deleteMembers(&requestedNodeId);
+    return UA_STATUSCODE_BADOUTOFMEMORY;
+  }
 
   UA_init(paVarValue, paCreateVariableInfo.mTypeConvert);
   if(0 != paCreateVariableInfo.mInitData) {
@@ -597,6 +645,10 @@ UA_StatusCode COPC_UA_Local_Handler::createVariableNode(const CCreateVariableInf
   variableAttributes.accessLevel = variableAttributes.userAccessLevel;
   UA_Variant_setScalar(&variableAttributes.value, paVarValue, paCreateVariableInfo.mTypeConvert);
 
+#if defined(UA_ARCHITECTURE_FREERTOSLWIP)
+  const size_t freeHeapBefore = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+  const size_t largestFreeBlockBefore = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+#endif
   UA_StatusCode retVal = UA_Server_addVariableNode(mUaServer, // server
     requestedNodeId, // requestedNewNodeId
     parentNodeId, // parentNodeId
@@ -608,8 +660,16 @@ UA_StatusCode COPC_UA_Local_Handler::createVariableNode(const CCreateVariableInf
     paCreateVariableInfo.mReturnedNodeId); // return Node Id
 
   if(UA_STATUSCODE_GOOD != retVal) {
-    DEVLOG_ERROR("[OPC UA LOCAL]: AddressSpace adding Variable Node %s failed. Error: %s\n", paCreateVariableInfo.mBrowseName->name.data,
-      UA_StatusCode_name(retVal));
+    DEVLOG_ERROR("[OPC UA LOCAL]: AddressSpace adding Variable Node %.*s failed. Error: %s\n",
+      static_cast<int>(paCreateVariableInfo.mBrowseName->name.length),
+      reinterpret_cast<const char*>(paCreateVariableInfo.mBrowseName->name.data), UA_StatusCode_name(retVal));
+#if defined(UA_ARCHITECTURE_FREERTOSLWIP)
+    const size_t freeHeapAfter = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+    const size_t largestFreeBlockAfter = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+    DEVLOG_ERROR("[OPC UA LOCAL]: Heap around AddNode: free %u -> %u bytes, largest block %u -> %u bytes\n",
+      static_cast<unsigned int>(freeHeapBefore), static_cast<unsigned int>(freeHeapAfter),
+      static_cast<unsigned int>(largestFreeBlockBefore), static_cast<unsigned int>(largestFreeBlockAfter));
+#endif
   }
   UA_NodeId_deleteMembers(&parentNodeId);
   UA_NodeId_deleteMembers(&requestedNodeId);
@@ -626,7 +686,7 @@ UA_StatusCode COPC_UA_Local_Handler::updateNodeValue(const UA_NodeId &paNodeId, 
   COPC_UA_Helper::convertToOPCUAType(*paData, varValue);
   UA_Variant_setScalarCopy(nodeValue, varValue, dataType);
   UA_StatusCode retVal = UA_Server_writeValue(mUaServer, paNodeId, *nodeValue);
-  UA_delete(varValue, dataType);
+  forteUaDelete(varValue, dataType);
   UA_Variant_delete(nodeValue);
   return retVal;
 }

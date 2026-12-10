@@ -168,7 +168,7 @@ void COPC_UA_Helper::fillVariant(UA_Variant &paVariant, const CIEC_ANY &paDataSo
   COPC_UA_Helper::convertToOPCUAType(paDataSource, varValue);
   UA_Variant_setScalarCopy(&paVariant, varValue, paVariant.type);
   paVariant.storageType = UA_VARIANT_DATA;
-  UA_delete(varValue, paVariant.type);
+  forteUaDelete(varValue, paVariant.type);
 }
 
 bool COPC_UA_Helper::isBrowsePathValid(const char *paBrowsepath) {

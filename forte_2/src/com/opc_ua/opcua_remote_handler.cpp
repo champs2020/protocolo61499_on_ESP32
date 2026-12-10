@@ -132,8 +132,15 @@ UA_StatusCode COPC_UA_Remote_Handler::initializeAction(CActionInfo& paActionInfo
     case CActionInfo::eRead:
     case CActionInfo::eWrite:
     case CActionInfo::eCallMethod:
-    case CActionInfo::eSubscribe:
       retVal = getClientAndAddAction(paActionInfo);
+      break;
+    case CActionInfo::eSubscribe:
+#ifdef UA_ENABLE_SUBSCRIPTIONS
+      retVal = getClientAndAddAction(paActionInfo);
+#else
+      DEVLOG_ERROR("[OPC UA REMOTE]: Subscribe FBs are disabled in this build. Initialization failed\n");
+      retVal = UA_STATUSCODE_BADNOTSUPPORTED;
+#endif
       break;
     case CActionInfo::eCreateMethod:
     case CActionInfo::eCreateObject:
@@ -185,8 +192,13 @@ UA_StatusCode COPC_UA_Remote_Handler::uninitializeAction(CActionInfo& paActionIn
     case CActionInfo::eRead:
     case CActionInfo::eWrite:
     case CActionInfo::eCallMethod:
-    case CActionInfo::eSubscribe:
       removeActionFromClient(paActionInfo);
+      retVal = UA_STATUSCODE_GOOD;
+      break;
+    case CActionInfo::eSubscribe:
+#ifdef UA_ENABLE_SUBSCRIPTIONS
+      removeActionFromClient(paActionInfo);
+#endif
       retVal = UA_STATUSCODE_GOOD;
       break;
     default:

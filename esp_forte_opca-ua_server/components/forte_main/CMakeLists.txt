@@ -10,7 +10,7 @@ target_link_libraries(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/libforte-static.a"
     -Wl,--no-whole-archive
 )
-target_link_libraries(${COMPONENT_LIB} PRIVATE idf::opcua_server)
+    target_link_libraries(${COMPONENT_LIB} PRIVATE idf::opcua_server)
 
 # Adiciona globalmente a flag de saltos longos para evitar o erro de relocation no Xtensa
 target_compile_options(${COMPONENT_LIB} PRIVATE -mlongcalls)

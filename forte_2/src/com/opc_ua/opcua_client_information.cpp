@@ -21,7 +21,11 @@
 std::string gOpcuaClientConfigFile;
 
 CUA_ClientInformation::CUA_ClientInformation(const CIEC_STRING &paEndpoint) :
-    mEndpointUrl(paEndpoint), mClient(0), mSubscriptionInfo(0), mMissingAsyncCalls(0), mNeedsReconnection(false), mWaitToInitializeActions(false),
+    mEndpointUrl(paEndpoint), mClient(0),
+#ifdef UA_ENABLE_SUBSCRIPTIONS
+        mSubscriptionInfo(0),
+#endif
+        mMissingAsyncCalls(0), mNeedsReconnection(false), mWaitToInitializeActions(false),
         mIsClientValid(true),
         mLastReconnectionTry(0), mLastActionInitializationTry(0), mSomeActionWasInitialized(false) {
 }
@@ -108,8 +112,9 @@ bool CUA_ClientInformation::handleClientState() {
   }
 
   while(tryAnotherChangeImmediately) {
-    UA_ClientState currentState = UA_Client_getState(mClient);
-    if(UA_CLIENTSTATE_SESSION == currentState) {
+    UA_SessionState sessionState;
+    UA_Client_getState(mClient, NULL, &sessionState, NULL);
+    if(UA_SESSIONSTATE_ACTIVATED == sessionState) {
       if(initializeAllActions()) {
         noMoreChangesNeeded = true;
       } else {
@@ -117,8 +122,6 @@ bool CUA_ClientInformation::handleClientState() {
         mLastActionInitializationTry = getNanoSecondsMonotonic();
       }
       tryAnotherChangeImmediately = false;
-    } else if(UA_CLIENTSTATE_SESSION_RENEWED == currentState) {
-      DEVLOG_ERROR("[OPC UA CLIENT]: Client state is session renewed. Check what happens with the subscription here\n");
     } else {
       if(!connectClient()) {
         tryAnotherChangeImmediately = false;
@@ -284,7 +287,7 @@ bool CUA_ClientInformation::connectClient() {
   if(0 == mUsername.compare("")) {
     return (UA_STATUSCODE_GOOD == UA_Client_connect(mClient, mEndpointUrl.getValue()));
   } else {
-    return (UA_STATUSCODE_GOOD == UA_Client_connect_username(mClient, mEndpointUrl.getValue(), mUsername.c_str(), mPassword.c_str()));
+    return (UA_STATUSCODE_GOOD == UA_Client_connectUsername(mClient, mEndpointUrl.getValue(), mUsername.c_str(), mPassword.c_str()));
   }
 }
 
@@ -315,6 +318,12 @@ bool CUA_ClientInformation::initializeAllActions() {
 
 bool CUA_ClientInformation::initializeAction(CActionInfo& paActionInfo) {
   bool somethingFailed = false;
+#ifndef UA_ENABLE_SUBSCRIPTIONS
+  if(CActionInfo::eSubscribe == paActionInfo.getAction()) {
+    DEVLOG_ERROR("[OPC UA CLIENT]: Subscribe FBs are disabled in this build\n");
+    return false;
+  }
+#endif
   if(CActionInfo::eCallMethod == paActionInfo.getAction()) {
     if(!initializeCallMethod(paActionInfo)) {
       somethingFailed = true;
@@ -348,10 +357,12 @@ bool CUA_ClientInformation::initializeAction(CActionInfo& paActionInfo) {
       }
     }
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
     //for subscription, more things are needed
     if(!somethingFailed && !initializeSubscription(paActionInfo)) { //won't initialize subscription if some nodeID is missing
       somethingFailed = true;
     }
+#endif
   }
   return somethingFailed;
 }
@@ -392,6 +403,7 @@ bool CUA_ClientInformation::initializeCallMethod(CActionInfo& paActionInfo) {
   return !somethingFailed;
 }
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
 bool CUA_ClientInformation::initializeSubscription(CActionInfo& paActionInfo) {
   bool somethingFailed = false;
   if(CActionInfo::eSubscribe == paActionInfo.getAction() && allocAndCreateSubscription()) {
@@ -489,6 +501,7 @@ bool CUA_ClientInformation::addMonitoringItem(UA_MonitoringItemInfo &paMonitorin
 
   return (UA_STATUSCODE_GOOD == monResponse.statusCode);
 }
+#endif
 
 void CUA_ClientInformation::addAsyncCall() {
   mMissingAsyncCalls++;
@@ -500,11 +513,14 @@ void CUA_ClientInformation::removeAsyncCall() {
 
 void CUA_ClientInformation::uninitializeAction(CActionInfo& paActionInfo) {
   mActionsToBeInitialized.erase(&paActionInfo); //remove in case it is still not initialized
+#ifdef UA_ENABLE_SUBSCRIPTIONS
   if(CActionInfo::eSubscribe == paActionInfo.getAction()) { //only subscription has something to release
     uninitializeSubscribeAction(paActionInfo);
   }
+#endif
 }
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
 void CUA_ClientInformation::uninitializeSubscribeAction(const CActionInfo &paActionInfo) {
   if(mSubscriptionInfo) {
     CSinglyLinkedList<UA_MonitoringItemInfo> toDelete;
@@ -552,6 +568,7 @@ void CUA_ClientInformation::resetSubscription(bool paDeleteSubscription) {
     mSubscriptionInfo = 0;
   }
 }
+#endif
 
 // ******************** CALLBACKS *************************
 
@@ -703,6 +720,7 @@ void CUA_ClientInformation::CUA_RemoteCallbackFunctions::callMethodAsyncCallback
   delete remoteCallHandle;
 }
 
+#ifdef UA_ENABLE_SUBSCRIPTIONS
 void CUA_ClientInformation::CUA_RemoteCallbackFunctions::subscriptionValueChangedCallback(UA_Client *, UA_UInt32, void *, UA_UInt32, void *paMonContext, //NOSONAR
     UA_DataValue *paData) { //NOSONAR
   if(paData->hasValue) {
@@ -729,29 +747,25 @@ void CUA_ClientInformation::CUA_RemoteCallbackFunctions::deleteSubscriptionCallb
     static_cast<CUA_ClientInformation*>(paSubscriptionContext)->mEndpointUrl.getValue());
   static_cast<CUA_ClientInformation*>(paSubscriptionContext)->resetSubscription(false);
 }
+#endif
 
 void CUA_ClientInformation::CUA_RemoteCallbackFunctions::clientStateChangeCallback( //We omit SONAR only for the parameters
-    UA_Client*, UA_ClientState paClientState //NOSONAR
+    UA_Client*, UA_SecureChannelState paChannelState, UA_SessionState paSessionState, UA_StatusCode paConnectStatus //NOSONAR
     ) {
-  //Don't do anything here. If the subscription is deleted, deleteSubscriptionCallback will be called and handled there
-  switch(paClientState){
-    case UA_CLIENTSTATE_DISCONNECTED:
-      DEVLOG_INFO("[OPC UA CLIENT]: The client is disconnected\n");
-      break;
-    case UA_CLIENTSTATE_CONNECTED:
-      DEVLOG_INFO("[OPC UA CLIENT]: A TCP connection to the server is open\n");
-      break;
-    case UA_CLIENTSTATE_SECURECHANNEL:
-      DEVLOG_INFO("[OPC UA CLIENT]: A SecureChannel to the server is open\n");
-      break;
-    case UA_CLIENTSTATE_SESSION:
-      DEVLOG_INFO("[OPC UA CLIENT]: A session with the server is open\n");
-      break;
-    case UA_CLIENTSTATE_SESSION_RENEWED:
-      DEVLOG_INFO("[OPC UA CLIENT]: A session with the server is open (renewed)\n");
-      break;
-    default:
-      DEVLOG_ERROR("[OPC UA CLIENT]: Unknown state of client %d\n", paClientState);
+  if(UA_STATUSCODE_GOOD != paConnectStatus) {
+    DEVLOG_ERROR("[OPC UA CLIENT]: Connection failed with status %s\n", UA_StatusCode_name(paConnectStatus));
+  }
+
+  if(UA_SECURECHANNELSTATE_OPEN == paChannelState) {
+    DEVLOG_INFO("[OPC UA CLIENT]: A SecureChannel to the server is open\n");
+  } else if(UA_SECURECHANNELSTATE_CLOSING == paChannelState || UA_SECURECHANNELSTATE_CLOSED == paChannelState) {
+    DEVLOG_INFO("[OPC UA CLIENT]: The SecureChannel to the server is closed\n");
+  }
+
+  if(UA_SESSIONSTATE_ACTIVATED == paSessionState) {
+    DEVLOG_INFO("[OPC UA CLIENT]: A session with the server is open\n");
+  } else if(UA_SESSIONSTATE_CLOSING == paSessionState || UA_SESSIONSTATE_CLOSED == paSessionState) {
+    DEVLOG_INFO("[OPC UA CLIENT]: The session with the server is closed\n");
   }
   return;
 }

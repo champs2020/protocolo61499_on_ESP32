@@ -4,6 +4,7 @@
 
 
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 
 
 #include "forteinit.h"
@@ -24,15 +25,28 @@ void wifi_init_sta(void);
 
 static uint8_t ucParameterToPass;
 TaskHandle_t xHandle = NULL;
+static size_t forte_heap_before_task_create;
+#define FORTE_TASK_STACK_SIZE 10000
 
 void MyForteTask(void *pvParameters)
 {
-
+    size_t heap_at_task_entry = esp_get_free_heap_size();
+    ESP_LOGI(TAG,
+             "FORTE task allocation: stack=%u bytes; heap delta at entry=%ld bytes "
+             "(approx., includes stack, TCB, and allocator overhead)",
+             (unsigned int)FORTE_TASK_STACK_SIZE,
+             (long)forte_heap_before_task_create - (long)heap_at_task_entry);
     ESP_LOGI(TAG, "Executing forte...");
 
     forteGlobalInitialize();
     TForteInstance forteInstance = 0;
     int resultForte = forteStartInstanceGeneric(0, 0, &forteInstance);
+    UBaseType_t stackUnused = uxTaskGetStackHighWaterMark(NULL);
+    ESP_LOGI(TAG,
+             "FORTE stack after startup: allocated=%u peak_used=%u minimum_free=%u bytes",
+             (unsigned int)FORTE_TASK_STACK_SIZE,
+             (unsigned int)(FORTE_TASK_STACK_SIZE - stackUnused),
+             (unsigned int)stackUnused);
     if (FORTE_OK == resultForte)
     {
         ESP_LOGI(TAG,"OK %d , Could start forte\n", resultForte);
@@ -49,8 +63,8 @@ void MyForteTask(void *pvParameters)
 
 void forte_main(void)
 {
-
-    xTaskCreate( MyForteTask, "MY_FORTE", 10000, &ucParameterToPass, tskIDLE_PRIORITY, &xHandle );
+    forte_heap_before_task_create = esp_get_free_heap_size();
+    xTaskCreate( MyForteTask, "MY_FORTE", FORTE_TASK_STACK_SIZE, &ucParameterToPass, tskIDLE_PRIORITY, &xHandle );
      
     configASSERT(xHandle);
 }

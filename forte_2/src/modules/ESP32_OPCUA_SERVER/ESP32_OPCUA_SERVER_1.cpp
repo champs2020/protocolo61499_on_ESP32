@@ -44,10 +44,27 @@ const SFBInterfaceSpec FORTE_ESP32_OPCUA_SERVER_1::scm_stFBInterfaceSpec = {
   0, nullptr
 };
 
+FORTE_ESP32_OPCUA_SERVER_1::~FORTE_ESP32_OPCUA_SERVER_1() {
+  if (m_started) {
+    esp_err_t result = opcua_server_stop();
+    if (result != ESP_OK)
+      ESP_LOGE("OPCUA_SERVER_FB", "OPC UA server stop failed: %s", esp_err_to_name(result));
+  }
+}
+
 void FORTE_ESP32_OPCUA_SERVER_1::executeEvent(int pa_nEIID) {
   switch(pa_nEIID) {
     case scm_nEventINITID:
-      m_started = false;
+      if (m_started) {
+        esp_err_t result = opcua_server_stop();
+        if (result != ESP_OK) {
+          st_QO() = false;
+          st_STATUS() = "STOP_FAILED";
+          sendOutputEvent(scm_nEventINITOID);
+          break;
+        }
+        m_started = false;
+      }
       if (st_QI() == true) {
         st_QO() = true;
         st_STATUS() = "IDLE";
@@ -66,12 +83,18 @@ void FORTE_ESP32_OPCUA_SERVER_1::executeEvent(int pa_nEIID) {
         st_QO() = true;
         st_STATUS() = "ALREADY_STARTED";
       } else {
-        esp_err_t result = opcua_server_start();
+        bool alreadyRunning = false;
+        esp_err_t result = opcua_server_start(&alreadyRunning);
         if (result == ESP_OK) {
           m_started = true;
           st_QO() = true;
-          st_STATUS() = "START_REQUESTED";
-          ESP_LOGI("OPCUA_SERVER_FB", "OPC UA server start requested");
+          if (alreadyRunning) {
+            st_STATUS() = "ALREADY_RUNNING";
+            ESP_LOGI("OPCUA_SERVER_FB", "Using already running OPC UA server");
+          } else {
+            st_STATUS() = "START_REQUESTED";
+            ESP_LOGI("OPCUA_SERVER_FB", "OPC UA server start requested");
+          }
         } else {
           st_QO() = false;
           st_STATUS() = "START_FAILED";

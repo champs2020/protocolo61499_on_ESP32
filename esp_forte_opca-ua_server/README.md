@@ -1,6 +1,6 @@
-# ESP32 4diac FORTE OPC UA Server
+# ESP32-S3 4diac FORTE OPC UA Server
 
-This project runs 4diac FORTE and an open62541 OPC UA server on an ESP32 with ESP-IDF 5.5.
+This project runs 4diac FORTE and an open62541 OPC UA server on an ESP32-S3 with ESP-IDF 5.5.
 The OPC UA server is started by the IEC 61499 function block `ESP32_OPCUA_SERVER_1` instead
 of automatically from `app_main()`.
 
@@ -58,6 +58,12 @@ The server task is on FreeRTOS core 1. FORTE and Wi-Fi continue to run alongside
 Wi-Fi, FORTE, management monitoring, open62541, network buffers, sessions, subscriptions,
 and monitored items share the ESP32 internal RAM.
 
+SNTP keeps the system clock in UTC. The application configures the local POSIX timezone
+as `BRT3` (Paraiba, UTC-03:00, without daylight saving time) for `localtime()` conversions
+and local-time diagnostics. OPC UA timestamps remain UTC; OPC UA clients should display
+them in the viewer's configured timezone. open62541 uses ESP-IDF's POSIX wall clock
+(`gettimeofday()`) so its timestamps follow SNTP instead of the FreeRTOS uptime counter.
+
 ## `ESP32_OPCUA_SERVER_1`
 
 ### Interface
@@ -81,12 +87,20 @@ and monitored items share the ESP32 internal RAM.
   - `QI = FALSE`: `QO = FALSE`, `STATUS = "DISABLED"`.
   - First enabled call: calls `opcua_server_start()`.
   - Success: `QO = TRUE`, `STATUS = "START_REQUESTED"`.
+  - If the shared server is already active: adds this SIFB instance to the server's
+    lifecycle references and reports `STATUS = "ALREADY_RUNNING"`.
   - Task allocation failure: `QO = FALSE`, `STATUS = "START_FAILED"`.
   - Repeated call: `QO = TRUE`, `STATUS = "ALREADY_STARTED"`.
   - Every call sends `CNF`.
+- When FORTE destroys the SIFB instance, its destructor releases its server reference.
+  The last reference requests graceful OPC UA shutdown and waits up to 30 seconds for
+  the task to release its server resources. SNTP remains running because it is shared
+  device-wide. `INIT` also releases a previously started reference before reinitializing.
 
 `START_REQUESTED` means only that the FreeRTOS task was created. It does not prove that
 `UA_Server_run_startup()` completed. Confirm listening with the serial logs.
+If the old application is not destroyed during deployment, its server reference remains;
+the next `START` reuses the active server rather than launching a duplicate task.
 
 ### 4diac event connections
 
@@ -179,22 +193,35 @@ Use the ESP-IDF 5.5.4 environment and Python environment installed for this proj
 ### Configure and build FORTE
 
 ```powershell
+$xtensaBin = "C:\Espressif\tools\xtensa-esp-elf\esp-14.2.0_20260121\xtensa-esp-elf\bin"
+
 cmake -S C:\esp\projects\forte_2 `
-  -B C:\esp\projects\forte_2\build `
+  -B C:\esp\projects\forte_2\build-esp32s3 `
+  -G "Unix Makefiles" `
+  -DCMAKE_SYSTEM_NAME=Generic `
+  -DCMAKE_SYSTEM_PROCESSOR=esp32s3 `
+  -DCMAKE_C_COMPILER="$xtensaBin\xtensa-esp32s3-elf-gcc.exe" `
+  -DCMAKE_CXX_COMPILER="$xtensaBin\xtensa-esp32s3-elf-g++.exe" `
+  -DCMAKE_AR="$xtensaBin\xtensa-esp32s3-elf-ar.exe" `
+  -DCMAKE_RANLIB="$xtensaBin\xtensa-esp32s3-elf-ranlib.exe" `
+  -DFORTE_ARCHITECTURE=FreeRTOSLwIP `
+  -DFORTE_BUILD_EXECUTABLE=OFF `
+  -DFORTE_BUILD_STATIC_LIBRARY=ON `
+  -DFORTE_COM_OPC_UA=ON `
   -DFORTE_MODULE_ESP_LOGGER=ON `
   -DFORTE_MODULE_ESP32_OPCUA_SERVER_1=ON `
   -DFORTE_COM_OPC_UA_INCLUDE_DIR=C:/esp/projects/esp_forte_opca-ua_server/components/open62541lib `
   -DFORTE_COM_OPC_UA_LIB_DIR=C:/esp/projects/esp_forte_opca-ua_server/components/open62541lib `
   "-DFORTE_COM_OPC_UA_LIB=C:/esp/projects/esp_forte_opca-ua_server/components/open62541lib/open62541.c"
 
-cmake --build C:\esp\projects\forte_2\build --target forte-static -j4
+cmake --build C:\esp\projects\forte_2\build-esp32s3 --target forte-static --parallel 4
 ```
 
 Copy the rebuilt archive:
 
 ```powershell
 Copy-Item `
-  C:\esp\projects\forte_2\build\src\libforte-static.a `
+  C:\esp\projects\forte_2\build-esp32s3\src\libforte-static.a `
   C:\esp\projects\esp_forte_opca-ua_server\components\forte_main\libforte-static.a `
   -Force
 ```

@@ -18,6 +18,14 @@
 #include <open62541.h>
 #include "forte_any.h"
 
+static inline void forteUaDelete(void *p, const UA_DataType *type) {
+  if (nullptr == p) {
+    return;
+  }
+  UA_clear(p, type);
+  UA_free(p);
+}
+
 class COPC_UA_Helper {
   public:
 

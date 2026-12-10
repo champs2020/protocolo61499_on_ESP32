@@ -258,3 +258,13 @@ The 4diac IDE `Socket closed` error is a consequence of the ESP32 management con
 ending or not completing its request. It should be interpreted together with the serial
 log: heap exhaustion, watchdog reset, stack overflow, socket disconnection, or board reset
 must be identified before changing the IDE diagram.
+
+### Repeated 4diac deployment and OPC UA task lifecycle
+
+A repeated deployment previously created another OPC UA task. The new SIFB lifecycle
+keeps a shared task state, reuses an active server, and releases a reference when a block
+is reinitialized or destroyed. The last release notifies the OPC UA task to call
+`UA_Server_run_shutdown()` and `UA_Server_delete()`, unregisters its task watchdog, and
+waits for task completion before allowing a subsequent start. SNTP is initialized only
+when not already running and is not stopped during deployment. A stop timeout is logged
+and returned rather than force-deleting the task.

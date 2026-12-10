@@ -5,4 +5,7 @@ idf_component_register(
     WHOLE_ARCHIVE
 )
 
-target_compile_definitions(${COMPONENT_LIB} PUBLIC UA_ARCHITECTURE_FREERTOSLWIP)
+target_compile_definitions(${COMPONENT_LIB} PUBLIC
+    UA_ARCHITECTURE_FREERTOSLWIP
+    UA_ARCHITECTURE_FREERTOSLWIP_POSIX_CLOCK
+)

@@ -51,9 +51,18 @@ add_definitions(-Dlwip_recv=recv)
 add_definitions(-Dlwip_sendto=sendto)
 add_definitions(-Dlwip_recvfrom=recvfrom)
 
-set(FORTE_FreeRTOSLwIP_INCLUDES 
-    "C:/esp/projects/esp-4diac-forte/test_apps/TestApplication/build/config;C:/esp/v5.5.4/esp-idf/components/lwip/port/esp32xx/include;C:/esp/v5.5.4/esp-idf/components/lwip/port/freertos/include;C:/esp/v5.5.4/esp-idf/components/freertos/config/include;C:/esp/v5.5.4/esp-idf/components/freertos/FreeRTOS-Kernel/include;C:/esp/v5.5.4/esp-idf/components/heap/include;C:/esp/v5.5.4/esp-idf/components/soc/esp32/register;C:/esp/v5.5.4/esp-idf/components/soc/esp32/include;C:/esp/v5.5.4/esp-idf/components/soc/include;C:/esp/v5.5.4/esp-idf/components/hal/include;C:/esp/v5.5.4/esp-idf/components/esp_hw_support/include;C:/esp/v5.5.4/esp-idf/components/esp_common/include;C:/esp/v5.5.4/esp-idf/components/esp_system/include;C:/esp/v5.5.4/esp-idf/components/newlib/platform_include;C:/esp/v5.5.4/esp-idf/components/xtensa/include;C:/esp/v5.5.4/esp-idf/components/xtensa/esp32/include;C:/esp/v5.5.4/esp-idf/components/freertos/config/xtensa/include;C:/esp/v5.5.4/esp-idf/components/lwip/lwip/src/include;C:/esp/v5.5.4/esp-idf/components/lwip/port/include;C:/esp/v5.5.4/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos;C:/esp/v5.5.4/esp-idf/components/freertos/FreeRTOS-Kernel/portable/xtensa/include;C:/esp/v5.5.4/esp-idf/components/freertos/FreeRTOS-Kernel/portable/xtensa/include/freertos;C:/esp/v5.5.4/esp-idf/components/freertos/esp_additions/include/freertos;C:/esp/v5.5.4/esp-idf/components/freertos/config/include/freertos;C:/esp/v5.5.4/esp-idf/components/esp_rom/include;C:/esp/v5.5.4/esp-idf/components/lwip/port/esp32xx/include;C:/esp/v5.5.4/esp-idf/components/esp_driver_gpio/include;C:/esp/v5.5.4/esp-idf/components/freertos/FreeRTOS-Kernel/include;C:/esp/v5.5.4/esp-idf/components/freertos/FreeRTOS-Kernel/portable/xtensa/include;C:/esp/v5.5.4/esp-idf/components/freertos/esp_additions/include/freertos;C:/esp/v5.5.4/esp-idf/components/freertos/esp_additions/include;C:/esp/v5.5.4/esp-idf/components/log/include"
-    CACHE STRING "Caminhos fixos" FORCE
+set(FORTE_ESP_IDF_PATH "C:/esp/v5.5.4/esp-idf")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "esp32s3")
+  set(FORTE_ESP_SOC_TARGET "esp32s3")
+  set(FORTE_ESP_IDF_CONFIG_DIR "C:/esp/projects/esp_forte_opca-ua_server/build/config")
+else()
+  set(FORTE_ESP_SOC_TARGET "esp32")
+  set(FORTE_ESP_IDF_CONFIG_DIR "C:/esp/projects/esp-4diac-forte/test_apps/TestApplication/build/config")
+endif()
+
+set(FORTE_FreeRTOSLwIP_INCLUDES
+    "${FORTE_ESP_IDF_CONFIG_DIR};${FORTE_ESP_IDF_PATH}/components/lwip/port/esp32xx/include;${FORTE_ESP_IDF_PATH}/components/lwip/port/freertos/include;${FORTE_ESP_IDF_PATH}/components/freertos/config/include;${FORTE_ESP_IDF_PATH}/components/freertos/FreeRTOS-Kernel/include;${FORTE_ESP_IDF_PATH}/components/heap/include;${FORTE_ESP_IDF_PATH}/components/soc/${FORTE_ESP_SOC_TARGET}/register;${FORTE_ESP_IDF_PATH}/components/soc/${FORTE_ESP_SOC_TARGET}/include;${FORTE_ESP_IDF_PATH}/components/soc/include;${FORTE_ESP_IDF_PATH}/components/hal/include;${FORTE_ESP_IDF_PATH}/components/esp_hw_support/include;${FORTE_ESP_IDF_PATH}/components/esp_common/include;${FORTE_ESP_IDF_PATH}/components/esp_system/include;${FORTE_ESP_IDF_PATH}/components/newlib/platform_include;${FORTE_ESP_IDF_PATH}/components/xtensa/include;${FORTE_ESP_IDF_PATH}/components/xtensa/${FORTE_ESP_SOC_TARGET}/include;${FORTE_ESP_IDF_PATH}/components/freertos/config/xtensa/include;${FORTE_ESP_IDF_PATH}/components/lwip/lwip/src/include;${FORTE_ESP_IDF_PATH}/components/lwip/port/include;${FORTE_ESP_IDF_PATH}/components/freertos/FreeRTOS-Kernel/include/freertos;${FORTE_ESP_IDF_PATH}/components/freertos/FreeRTOS-Kernel/portable/xtensa/include;${FORTE_ESP_IDF_PATH}/components/freertos/FreeRTOS-Kernel/portable/xtensa/include/freertos;${FORTE_ESP_IDF_PATH}/components/freertos/esp_additions/include/freertos;${FORTE_ESP_IDF_PATH}/components/freertos/config/include/freertos;${FORTE_ESP_IDF_PATH}/components/esp_rom/include;${FORTE_ESP_IDF_PATH}/components/esp_driver_gpio/include;${FORTE_ESP_IDF_PATH}/components/freertos/esp_additions/include;${FORTE_ESP_IDF_PATH}/components/log/include"
+    CACHE STRING "ESP-IDF FreeRTOS/LwIP include paths" FORCE
 )
 
 
