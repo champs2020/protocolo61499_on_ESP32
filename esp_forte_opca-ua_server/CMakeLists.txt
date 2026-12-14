@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.5)
 set(EXTRA_COMPONENT_DIRS
     components/forte_main
     components/open62541lib
-    components/model
+    components/DHT22
     components/opcua_server
 )
 
