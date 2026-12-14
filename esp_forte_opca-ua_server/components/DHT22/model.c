@@ -1,5 +1,5 @@
 #include "open62541.h"
-#include "model.h"
+#include "dht22_model.h"
 #include "DHT22.h"
 #include "esp_log.h"
 
