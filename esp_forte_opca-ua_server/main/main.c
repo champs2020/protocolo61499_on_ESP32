@@ -6,6 +6,8 @@
 #include "freertos/task.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
+#include "DHT22.h"
+#include "model.h"
 
 #include "esp_err.h"
 //extern int isobus_main(void);
@@ -14,8 +16,24 @@ extern void forte_main(void);
 //extern void file_server_main1(void);
 //extern void file_server_main2(void); 
 
+#define DHT22_SENSOR_GPIO 4
+
+static UA_StatusCode
+read_dht22_temperature(void *context, UA_Float *temperature)
+{
+    (void)context;
+    if (temperature == NULL)
+        return UA_STATUSCODE_BADINVALIDARGUMENT;
+
+    setDHTgpio(DHT22_SENSOR_GPIO);
+    *temperature = ReadTemperature(DHT22_SENSOR_GPIO);
+    return UA_STATUSCODE_GOOD;
+}
+
 void app_main(void)
 { 
+    model_set_temperature_provider(read_dht22_temperature, NULL);
+
     printf("sample without isobus!\n");
 
     /* Print chip information */

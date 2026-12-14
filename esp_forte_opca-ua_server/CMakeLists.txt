@@ -7,6 +7,7 @@ set(EXTRA_COMPONENT_DIRS
     components/forte_main
     components/open62541lib
     components/DHT22
+    components/opcua_model
     components/opcua_server
 )
 

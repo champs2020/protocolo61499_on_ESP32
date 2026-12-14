@@ -23,7 +23,8 @@ the fallback behavior is replaced with an error status.
 - [main/main.c](main/main.c): ESP-IDF startup and Wi-Fi/FORTE initialization.
 - [components/forte_main/](components/forte_main/): FORTE integration and static archive.
 - [components/opcua_server/](components/opcua_server/): open62541 server task.
-- [components/DHT22/](components/DHT22/): DHT22 driver and its OPC UA temperature data source.
+- [components/DHT22/](components/DHT22/): DHT22 sensor driver.
+- [components/opcua_model/](components/opcua_model/): OPC UA temperature node and provider interface.
 - [components/open62541lib/](components/open62541lib/): vendored open62541 library.
 - [esp32_sifb/](../forte_2/esp32_sifb/): portable 4diac 2.0 function-block type definitions.
 - [components/forte_main/step_by_step_problem_solving.txt](components/forte_main/step_by_step_problem_solving.txt):
