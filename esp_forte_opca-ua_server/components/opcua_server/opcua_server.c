@@ -11,7 +11,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "open62541.h"
-#include "dht22_model.h"
+#include "model.h"
 #include "opcua_server.h"
 
 #define TAG "OPCUA_SERVER"
