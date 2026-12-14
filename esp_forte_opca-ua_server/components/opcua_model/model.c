@@ -1,18 +1,10 @@
 #include "open62541.h"
 #include "model.h"
+#include "DHT22.h"
 #include "esp_log.h"
 
 #define TAG "OPCUA_DATA"
-
-static model_temperature_provider_t s_temperature_provider;
-static void *s_temperature_provider_context;
-
-void
-model_set_temperature_provider(model_temperature_provider_t provider, void *context)
-{
-    s_temperature_provider = provider;
-    s_temperature_provider_context = context;
-}
+#define DHT22_SENSOR_GPIO 4
 
 // /* LED Method */
 
@@ -93,20 +85,13 @@ model_set_temperature_provider(model_temperature_provider_t provider, void *cont
 
 /* Temperature */
 
-static UA_StatusCode
-readCurrentTemperature(UA_Server *server,
+static UA_StatusCode readCurrentTemperature(UA_Server *server,
                 const UA_NodeId *sessionId, void *sessionContext,
                 const UA_NodeId *nodeId, void *nodeContext,
                 UA_Boolean sourceTimeStamp, const UA_NumericRange *range,
                 UA_DataValue *dataValue) {
-    if (s_temperature_provider == NULL)
-        return UA_STATUSCODE_BADNOTREADABLE;
-
-    UA_Float temperature;
-    UA_StatusCode status =
-        s_temperature_provider(s_temperature_provider_context, &temperature);
-    if (status != UA_STATUSCODE_GOOD)
-        return status;
+    setDHTgpio(DHT22_SENSOR_GPIO);
+    UA_Float temperature = ReadTemperature(DHT22_SENSOR_GPIO);
 
     ESP_LOGI(TAG, "Temperature read: %.1f C", temperature);
     UA_Variant_setScalarCopy(&dataValue->value, &temperature,
@@ -116,8 +101,7 @@ readCurrentTemperature(UA_Server *server,
 }
 
 
-void
-addCurrentTemperatureDataSourceVariable(UA_Server *server) {
+void addCurrentTemperatureDataSourceVariable(UA_Server *server) {
     UA_VariableAttributes attr = UA_VariableAttributes_default;
     attr.displayName = UA_LOCALIZEDTEXT("en-US", "Temperature");
     attr.dataType = UA_TYPES[UA_TYPES_FLOAT].typeId;
