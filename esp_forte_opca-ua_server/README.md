@@ -25,6 +25,7 @@ the fallback behavior is replaced with an error status.
 - [components/opcua_server/](components/opcua_server/): open62541 server task.
 - [components/model/](components/model/): OPC UA temperature data source and DHT22 driver.
 - [components/open62541lib/](components/open62541lib/): vendored open62541 library.
+- [esp32_sifb/](esp32_sifb/): portable 4diac 2.0 function-block type definitions.
 - [components/forte_main/step_by_step_problem_solving.txt](components/forte_main/step_by_step_problem_solving.txt):
   chronological troubleshooting record.
 
@@ -33,6 +34,17 @@ FORTE custom function-block sources are under [ESP32_OPCUA_SERVER](../forte_2/sr
 - [ESP32_OPCUA_SERVER_1.cpp](../forte_2/src/modules/ESP32_OPCUA_SERVER/ESP32_OPCUA_SERVER_1.cpp)
 - [ESP32_OPCUA_SERVER_1.h](../forte_2/src/modules/ESP32_OPCUA_SERVER/ESP32_OPCUA_SERVER_1.h)
 - [ESP32_OPCUA_SERVER.fbt](../forte_2/src/modules/ESP32_OPCUA_SERVER/ESP32_OPCUA_SERVER.fbt)
+
+### Importing the SIFB definitions in 4diac IDE 2.0
+
+Copy the `.fbt` files from [esp32_sifb/](esp32_sifb/) into a custom Type Library in
+4diac IDE 2.0, then refresh the library. This folder contains the `ESP32_IO`,
+`ESP32_LOGGER`, and `ESP32_OPCUA_SERVER_1` type definitions.
+
+The `.fbt` files define the blocks shown in the IDE; they do not include the compiled
+FORTE runtime implementations. The target FORTE runtime must provide the implementation
+for each block. This project's `ESP32_OPCUA_SERVER_1` implementation is in the custom
+FORTE source files linked above.
 
 ## Firmware architecture
 
